@@ -1,4 +1,4 @@
-"""FastAPI entry point for yaopin."""
+"""FastAPI entry point for drug_interaction."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -8,8 +8,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from yaopin import __version__
-from yaopin.domain.engine import CaseValidationError, build_draft
+from drug_interaction import __version__
+from drug_interaction.domain.engine import CaseValidationError, build_draft
 
 app = FastAPI(title="用药互查", version=__version__)
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / "templates"))

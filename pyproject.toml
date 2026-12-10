@@ -3,7 +3,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "yaopin"
+name = "drug_interaction"
 version = "0.1.0"
 description = "用药互查：规则库驱动，不做诊断只做核查"
 readme = "README.md"
@@ -26,10 +26,10 @@ dev = [
 ]
 
 [project.scripts]
-yaopin = "yaopin.iface.cli:app"
+drug_interaction = "drug_interaction.iface.cli:app"
 
 [tool.hatch.build.targets.wheel]
-packages = ["yaopin"]
+packages = ["drug_interaction"]
 
 [tool.ruff]
 line-length = 100
@@ -39,4 +39,4 @@ target-version = "py310"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["yaopin"]
+known-first-party = ["drug_interaction"]

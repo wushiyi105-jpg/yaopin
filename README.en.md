@@ -20,8 +20,8 @@ The model performs semantic judgement, evidence selection, attribution, routing,
 python -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
-python -m yaopin intake --input examples/yaopin-case.json --out draft.json
-uvicorn yaopin.iface.web:app --reload
+python -m drug_interaction intake --input examples/drug-interaction-case.json --out draft.json
+uvicorn drug_interaction.iface.web:app --reload
 ```
 
 ## Author

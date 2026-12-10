@@ -1,4 +1,4 @@
-"""Stage-A contract tests for yaopin."""
+"""Stage-A contract tests for drug_interaction."""
 from __future__ import annotations
 
 import json
@@ -8,12 +8,12 @@ from typing import Any
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from yaopin.domain.engine import CaseValidationError, build_draft, canonical_digest
-from yaopin.iface.cli import app
-from yaopin.iface.web import app as web_app
+from drug_interaction.domain.engine import CaseValidationError, build_draft, canonical_digest
+from drug_interaction.iface.cli import app
+from drug_interaction.iface.web import app as web_app
 
 ROOT = Path(__file__).resolve().parents[1]
-SAMPLE_PATH = ROOT / "examples" / "yaopin-case.json"
+SAMPLE_PATH = ROOT / "examples" / "drug-interaction-case.json"
 runner = CliRunner()
 client = TestClient(web_app)
 
@@ -24,7 +24,7 @@ def sample() -> dict[str, Any]:
 
 def test_sample_is_synthetic_and_complete() -> None:
     case = sample()
-    assert case["case_id"] == "yaopin-synthetic-001"
+    assert case["case_id"] == "drug-interaction-synthetic-001"
     assert case["facts"]["synthetic"] is True
     assert case["sources"]
 

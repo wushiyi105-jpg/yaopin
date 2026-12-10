@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓属于 `next40-20261210`，任务 ID `next40-06-yaopin-20261210`。
+本仓属于 `next40-20261210`，任务 ID `next40-06-drug-interaction-20261210`。
 
 ## 必读
 
@@ -10,8 +10,8 @@
 
 ## 工程入口
 
-- CLI：`python -m yaopin intake --input examples/yaopin-case.json`
-- Web：`uvicorn yaopin.iface.web:app`
+- CLI：`python -m drug_interaction intake --input examples/drug-interaction-case.json`
+- Web：`uvicorn drug_interaction.iface.web:app`
 - 测试：`pytest -q`
 - 静态检查：`ruff check .`
 
