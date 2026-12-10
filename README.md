@@ -1,10 +1,10 @@
 # 用药互查
 
-规则库驱动，不做诊断只做核查。本仓从「医疗/健康」场景的独立任务出发，不做通用聊天壳。
+规则库先算硬事实，模型只做候选判读与药师核查组织，不做诊断、不开口服处方建议。
 
 ## 当前阶段
 
-阶段 A：原创骨架已建立。运行时模型核心路径尚未实现，正式结果不得由规则假装完成。当前 CLI/Web 只提供输入校验、硬事实摘要与 `model_pending` 草稿壳，后续阶段 B 才补齐真实模型调用、确认保存和导出。
+阶段 B：核心模型路径已实现。规则层算出相互作用命中、成分重复、每日剂量上限、过敏冲突、肾功能阈值与给药数据缺口；模型只能在程序给出的候选里选择 4-6 项，判断严重度与优先级、引用规则与证据、组织药师核查事项。无模型、超时或非法输出时显式失败，不落正式复核单。
 
 ## 核心模型任务
 
@@ -12,11 +12,13 @@
 
 正式产物：用药互查复核单
 
-模型负责语义判断、证据选择、归因、分办或生成内容；金额、比率、阈值、资格等硬条件由程序先算，模型不得改写。无模型、超时、非法输出或未知引用时保留输入和失败状态，不伪造成功。
+模型负责语义判读、证据选择与核查事项组织；剂量、每日总量、阈值、eGFR、过敏原等硬条件由程序先算，模型不得改写，也不得把严重度降到规则基线以下。
 
 ## 硬事实与来源
 
-药物相互作用规则库+剂量区间 硬匹配。样例为合成数据，只用于契约测试，不代表实时数据库；正式使用须标注地区、生效日期、版本和来源。
+`examples/drug-interaction-case.json` 是合成去标识样例：8 条用药、4 对相互作用规则、2 条日剂量上限、2 条禁忌规则，全部为虚构数据，只用于契约测试与本机演练，不代表任何真实说明书、数据库或医疗机构口径。正式使用须核对地区、生效日期与版本。
+
+样例产出 9 个候选：4 个相互作用对、1 个成分重复、1 个剂量超限、1 个过敏冲突、1 个肾功能阈值、1 个给药数据缺口；其中 5 个为关键候选，模型必须全部覆盖。
 
 ## 快速开始
 
@@ -24,36 +26,62 @@
 python -m venv .venv
 . .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-python -m drug_interaction intake --input examples/drug-interaction-case.json --out draft.json
+
+# 1) 校验输入并算硬事实
+python -m drug_interaction intake --input examples/drug-interaction-case.json --out facts.json
+
+# 2) 配置 OpenAI 兼容端点后生成复核草稿
+export LLM_BASE_URL=https://your-endpoint/v1 LLM_MODEL=your-model LLM_API_KEY=...
+python -m drug_interaction review --input examples/drug-interaction-case.json --out bundle.json
+
+# 3) 校验三段 SHA 后写入正式复核单
+python -m drug_interaction confirm --bundle bundle.json --out record.json
+
+# 4) 导出与查询
+python -m drug_interaction export <review_id> --format markdown
+python -m drug_interaction show <review_id>
+python -m drug_interaction doctor
+```
+
+Web：
+
+```bash
 uvicorn drug_interaction.iface.web:app --reload
 ```
 
-- CLI 独立读取 JSON 输入，写出 `model_pending` 草稿，并对缺失字段返回退出码 2。
-- Web 提供 `GET /`、`POST /intake` 与 `GET /healthz`，返回同一领域草稿结构。
-- `python -m drug_interaction doctor` 检查包版本和样例可读性。
+- `GET /`：三页工作台（录入与硬事实 / 模型判读 / 确认与导出）。
+- `GET /api/sample`、`GET /api/model-status`
+- `POST /api/intake`、`POST /api/review`、`POST /api/confirm`
+- `GET /api/reviews/{id}`、`GET /api/reviews/{id}/export.json`、`GET /api/reviews/{id}/export.md`
+- `GET /healthz`
 
-## 输入样例
+## 确认门禁
 
-`examples/drug-interaction-case.json` 为合成契约样例，结构包含 `case_id`、`title`、`context`、`facts`、`sources`。请勿把它当作真实业务记录。
+确认前重算硬事实并核对三段哈希（input / hard_facts / model_output）与模型运行记录；不一致即拒绝。正式记录按 `(case_id, input_sha256)` 幂等，同一输入重复确认返回同一条记录。
 
 ## 目录
 
 ```text
 drug_interaction/
-  domain/       输入校验与草稿壳
-  iface/        Typer CLI / FastAPI Web
-  templates/    Web 首页
-examples/       合成输入
-docs/           商用标准、AI 能力边界、构建状态
-tests/          契约测试
+  domain/
+    analysis.py   输入校验、隐私门禁、硬事实与候选
+    model.py      运行时模型调用与输出门禁
+    engine.py     编排、确认、导出
+    store.py      SQLite 幂等存储
+    render.py     Markdown 复核单
+  iface/          Typer CLI / FastAPI Web
+  templates/      三页工作台
+examples/         合成输入
+docs/             商用标准、AI 能力边界、构建状态
+tests/            契约、模型门禁、端到端流程
 ```
 
 ## 开发边界
 
-- Python 3.10+；依赖用途与运行/开发区分见 `pyproject.toml`。
-- 不在仓库内提交真实 Key；`.env.example` 仅列变量名。
-- 阶段 B 起用合成 OpenAI 兼容 HTTP 端点跑通真实模型路径，真实模型效果另行记录。
-- 商用标准全文见 `docs/PRODUCT_STANDARD.md`，能力边界见 `docs/AI_CAPABILITIES.md`。
+- Python 3.10+；依赖与开发依赖见 `pyproject.toml`。
+- 不在仓库内提交真实 Key；`.env.example` 只列变量名。
+- 模型路径用合成 OpenAI 兼容 HTTP 端点验证；真实模型效果另行记录。
+- 不提供诊断、处方、加减量或停药建议；输出中的治疗处置用语会被门禁拒绝。
 
 ## 作者
 

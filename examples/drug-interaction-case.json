@@ -1,39 +1,209 @@
 {
   "case_id": "drug-interaction-synthetic-001",
   "title": "用药互查",
-  "context": "合成输入，仅用于建仓与契约测试；正式任务须替换为真实授权数据并标注来源版本。",
-  "facts": {
-    "synthetic": true,
-    "scenario": "合成样例：用药互查；仅用于建仓与契约测试，不代表真实业务记录",
-    "record_id": "SYN-MED-001",
-    "diagnoses": [
-      {
-        "code": "I10",
-        "text": "合成诊断"
-      }
-    ],
-    "medications": [
-      {
-        "name": "合成药品A",
-        "dose": "5mg"
-      }
-    ],
-    "lab_results": [
-      {
-        "item": "合成指标",
-        "value": 7.2,
-        "unit": "mmol/L"
-      }
-    ]
+  "context": "合成去标识样例，仅用于契约测试与本地演练；规则库、剂量上限与禁忌均为虚构数据，不代表任何真实说明书、数据库或医疗机构口径。",
+  "synthetic": true,
+  "as_of": "2026-12-10",
+  "patient": {
+    "age": 68,
+    "sex": "女",
+    "weight_kg": 55,
+    "pregnant": false,
+    "lactating": false,
+    "egfr": 42,
+    "alt_u_l": 35,
+    "allergies": ["青霉素"]
   },
-  "sources": [
+  "medications": [
     {
-      "name": "用药互查合成样例",
-      "version": "2026-12-10",
-      "note": "synthetic fixture"
+      "med_id": "M1",
+      "name": "华法林钠片",
+      "ingredient": "华法林",
+      "dose_mg": 3,
+      "times_per_day": 1,
+      "route": "口服",
+      "start_date": "2026-11-20",
+      "end_date": null,
+      "indication": "房颤抗凝"
+    },
+    {
+      "med_id": "M2",
+      "name": "阿司匹林肠溶片",
+      "ingredient": "阿司匹林",
+      "dose_mg": 100,
+      "times_per_day": 1,
+      "route": "口服",
+      "start_date": "2026-11-25",
+      "end_date": null,
+      "indication": "抗血小板"
+    },
+    {
+      "med_id": "M3",
+      "name": "布洛芬缓释胶囊",
+      "ingredient": "布洛芬",
+      "dose_mg": 400,
+      "times_per_day": 4,
+      "route": "口服",
+      "start_date": "2026-12-05",
+      "end_date": "2026-12-14",
+      "indication": "退热镇痛"
+    },
+    {
+      "med_id": "M4",
+      "name": "复方感冒灵颗粒",
+      "ingredient": "对乙酰氨基酚",
+      "dose_mg": 250,
+      "times_per_day": 3,
+      "route": "口服",
+      "start_date": "2026-12-06",
+      "end_date": null,
+      "indication": "感冒症状"
+    },
+    {
+      "med_id": "M5",
+      "name": "对乙酰氨基酚片",
+      "ingredient": "对乙酰氨基酚",
+      "dose_mg": 500,
+      "times_per_day": 2,
+      "route": "口服",
+      "start_date": "2026-12-07",
+      "end_date": null,
+      "indication": "头痛"
+    },
+    {
+      "med_id": "M6",
+      "name": "阿莫西林胶囊",
+      "ingredient": "阿莫西林",
+      "allergen": "青霉素",
+      "dose_mg": 500,
+      "times_per_day": 3,
+      "route": "口服",
+      "start_date": "2026-12-08",
+      "end_date": "2026-12-15",
+      "indication": "上呼吸道感染"
+    },
+    {
+      "med_id": "M7",
+      "name": "二甲双胍片",
+      "ingredient": "二甲双胍",
+      "dose_mg": 500,
+      "times_per_day": 2,
+      "route": "口服",
+      "start_date": "2026-10-01",
+      "end_date": null,
+      "indication": "2型糖尿病"
+    },
+    {
+      "med_id": "M8",
+      "name": "奥美拉唑肠溶胶囊",
+      "ingredient": "奥美拉唑",
+      "dose_mg": 20,
+      "route": "口服",
+      "start_date": "2026-12-01",
+      "end_date": null,
+      "indication": "胃黏膜保护"
     }
   ],
-  "user_preferences": [
-    "待阶段 B 由用户输入补充"
+  "interaction_rules": [
+    {
+      "rule_id": "IR-01",
+      "ingredient_a": "华法林",
+      "ingredient_b": "阿司匹林",
+      "severity": "high",
+      "mechanism": "抗凝与抗血小板作用叠加，出血风险升高",
+      "management": "需核对抗凝监测记录与出血征象后再决定后续用药",
+      "source_id": "S1"
+    },
+    {
+      "rule_id": "IR-02",
+      "ingredient_a": "华法林",
+      "ingredient_b": "布洛芬",
+      "severity": "high",
+      "mechanism": "非甾体抗炎药损伤胃黏膜并抑制血小板，叠加抗凝出血风险",
+      "management": "需核对是否有替代镇痛方案与胃黏膜保护记录",
+      "source_id": "S1"
+    },
+    {
+      "rule_id": "IR-03",
+      "ingredient_a": "阿司匹林",
+      "ingredient_b": "布洛芬",
+      "severity": "medium",
+      "mechanism": "布洛芬竞争性占据 COX-1 位点，可能削弱阿司匹林抗血小板效果",
+      "management": "需核对两药给药时间间隔",
+      "source_id": "S2"
+    },
+    {
+      "rule_id": "IR-04",
+      "ingredient_a": "华法林",
+      "ingredient_b": "对乙酰氨基酚",
+      "severity": "low",
+      "mechanism": "长期较大剂量对乙酰氨基酚可能增强抗凝作用",
+      "management": "需核对对乙酰氨基酚累计日剂量与使用天数",
+      "source_id": "S2"
+    }
+  ],
+  "dose_limits": [
+    {
+      "limit_id": "DL-01",
+      "ingredient": "对乙酰氨基酚",
+      "max_daily_mg": 3000,
+      "source_id": "S3"
+    },
+    {
+      "limit_id": "DL-02",
+      "ingredient": "布洛芬",
+      "max_daily_mg": 1200,
+      "source_id": "S3"
+    }
+  ],
+  "contraindication_rules": [
+    {
+      "rule_id": "CR-01",
+      "ingredient": "阿莫西林",
+      "condition": "allergy",
+      "allergen": "青霉素",
+      "severity": "critical",
+      "management": "需核对过敏史记录与皮试/既往反应记录后由医师判断",
+      "source_id": "S4"
+    },
+    {
+      "rule_id": "CR-02",
+      "ingredient": "二甲双胍",
+      "condition": "renal",
+      "threshold_egfr": 45,
+      "severity": "critical",
+      "management": "需核对近期肾功能复查结果与用药记录",
+      "source_id": "S4"
+    }
+  ],
+  "sources": [
+    {
+      "id": "S1",
+      "name": "合成相互作用规则库（高风险对）",
+      "version": "2026.11-synth",
+      "effective_date": "2026-11-01",
+      "note": "虚构数据，仅用于测试"
+    },
+    {
+      "id": "S2",
+      "name": "合成相互作用规则库（中低风险对）",
+      "version": "2026.11-synth",
+      "effective_date": "2026-11-01",
+      "note": "虚构数据，仅用于测试"
+    },
+    {
+      "id": "S3",
+      "name": "合成日剂量上限表",
+      "version": "2026.11-synth",
+      "effective_date": "2026-11-01",
+      "note": "虚构数据，仅用于测试"
+    },
+    {
+      "id": "S4",
+      "name": "合成禁忌与特殊人群表",
+      "version": "2026.11-synth",
+      "effective_date": "2026-11-01",
+      "note": "虚构数据，仅用于测试"
+    }
   ]
 }

@@ -26,6 +26,8 @@ jobs:
       - name: Lint
         run: ruff check .
       - name: Test
+        env:
+          DRUG_INTERACTION_SYNTHETIC_EVIDENCE: ${{ github.workspace }}/synthetic-http-evidence.json
         run: pytest -q --junitxml=junit.xml
       - name: Upload JUnit
         if: always()
@@ -34,3 +36,50 @@ jobs:
           name: junit-${{ matrix.python-version }}
           path: junit.xml
           if-no-files-found: warn
+      - name: Upload synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-evidence-${{ matrix.python-version }}
+          path: synthetic-http-evidence.json
+          if-no-files-found: warn
+      - name: Wheel external install and CLI smoke
+        run: |
+          python -m pip wheel . --no-deps -w dist
+          python -m venv /tmp/drug-interaction-wheel
+          /tmp/drug-interaction-wheel/bin/pip install dist/*.whl
+          DRUG_INTERACTION_DB=/tmp/drug-interaction-wheel.db \
+            /tmp/drug-interaction-wheel/bin/drug_interaction intake \
+            --input examples/drug-interaction-case.json --out /tmp/drug-interaction-facts.json
+          grep -q '"status": "facts_ready"' /tmp/drug-interaction-facts.json
+          DRUG_INTERACTION_DB=/tmp/drug-interaction-wheel.db \
+            /tmp/drug-interaction-wheel/bin/drug_interaction doctor
+      - name: Unconfigured model must fail loudly
+        run: |
+          if env -u LLM_BASE_URL -u LLM_MODEL -u LLM_API_KEY \
+            DRUG_INTERACTION_DB=/tmp/drug-interaction-wheel.db \
+            /tmp/drug-interaction-wheel/bin/drug_interaction review \
+            --input examples/drug-interaction-case.json --out /tmp/drug-interaction-bundle.json; then
+            echo "review must fail when the runtime model is not configured"
+            exit 1
+          fi
+          test ! -f /tmp/drug-interaction-bundle.json
+      - name: Web startup smoke
+        run: |
+          DRUG_INTERACTION_DB=/tmp/drug-interaction-web.db \
+            /tmp/drug-interaction-wheel/bin/uvicorn drug_interaction.iface.web:app \
+            --host 127.0.0.1 --port 8765 > /tmp/drug-interaction-web.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8765/healthz > /tmp/drug-interaction-health.json; then break; fi
+            sleep 1
+          done
+          grep -q '"status":"ok"' /tmp/drug-interaction-health.json
+          curl -fsS http://127.0.0.1:8765/api/sample > /tmp/drug-interaction-sample.json
+          grep -q '"synthetic":true' /tmp/drug-interaction-sample.json
+          curl -fsS -X POST http://127.0.0.1:8765/api/intake \
+            -H 'Content-Type: application/json' \
+            --data-binary @examples/drug-interaction-case.json > /tmp/drug-interaction-api.json
+          grep -q '"status":"facts_ready"' /tmp/drug-interaction-api.json
+          curl -fsS http://127.0.0.1:8765/api/model-status > /tmp/drug-interaction-model.json
+          grep -q '"configured":false' /tmp/drug-interaction-model.json
+          curl -fsS http://127.0.0.1:8765/ | grep -q '药师核查'

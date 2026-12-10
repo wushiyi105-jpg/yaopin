@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "drug_interaction"
-version = "0.1.0"
+version = "0.2.0"
 description = "用药互查：规则库驱动，不做诊断只做核查"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -40,3 +40,7 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["drug_interaction"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

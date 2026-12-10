@@ -3,36 +3,324 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>用药互查</title>
+  <title>用药互查 · 复核工作台</title>
   <style>
+    :root {
+      --ink: #16203a; --muted: #55627c; --line: #dbe2ef; --bg: #f4f7fc;
+      --brand: #1f5fd0; --ok: #157347; --warn: #a35b00; --bad: #b3261e;
+    }
+    * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-           background: #f5f7fb; color: #172033; }
-    main { max-width: 820px; margin: 0 auto; padding: 48px 20px 64px; }
-    .card { background: #fff; border: 1px solid #dbe2ef; border-radius: 18px;
-            padding: 28px; box-shadow: 0 12px 32px rgba(24, 39, 75, .06); }
-    .tag { display: inline-block; background: #eef4ff; color: #2456b6; border-radius: 999px;
-           padding: 6px 12px; font-size: 13px; }
-    h1 { margin: 16px 0 8px; font-size: 32px; }
-    p { line-height: 1.75; color: #46536a; }
-    code { background: #f2f4f8; padding: 2px 6px; border-radius: 6px; }
-    .grid { display: grid; gap: 14px; margin-top: 24px; }
-    .item { border-top: 1px solid #e8edf5; padding-top: 14px; }
+           background: var(--bg); color: var(--ink); }
+    header { background: #fff; border-bottom: 1px solid var(--line); }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+    .bar { display: flex; align-items: center; gap: 16px; height: 64px; }
+    .bar h1 { font-size: 19px; margin: 0; }
+    .bar .sub { color: var(--muted); font-size: 13px; }
+    nav { margin-left: auto; display: flex; gap: 6px; }
+    nav button { border: 1px solid transparent; background: transparent; color: var(--muted);
+                 padding: 8px 12px; border-radius: 10px; font-size: 14px; cursor: pointer; }
+    nav button[aria-current="true"] { background: #eef4ff; color: var(--brand); border-color: #cddffb; }
+    main { padding: 24px 0 56px; }
+    .panel { display: none; }
+    .panel[data-active="true"] { display: block; }
+    .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+    @media (max-width: 900px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px;
+            box-shadow: 0 10px 26px rgba(22, 32, 58, .05); }
+    .card h2 { font-size: 15px; margin: 0 0 12px; letter-spacing: .2px; }
+    textarea { width: 100%; min-height: 340px; border: 1px solid var(--line); border-radius: 12px;
+               padding: 12px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;
+               line-height: 1.6; resize: vertical; color: var(--ink); background: #fbfcfe; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    button.act { border: 0; border-radius: 10px; padding: 10px 16px; font-size: 14px;
+                 cursor: pointer; background: var(--brand); color: #fff; }
+    button.act.ghost { background: #eef2f9; color: var(--ink); }
+    button.act:disabled { opacity: .5; cursor: not-allowed; }
+    .pill { display: inline-block; border-radius: 999px; padding: 4px 10px; font-size: 12px;
+            background: #eef2f9; color: var(--muted); }
+    .pill.ok { background: #e8f6ee; color: var(--ok); }
+    .pill.warn { background: #fdf2e2; color: var(--warn); }
+    .pill.bad { background: #fdeceb; color: var(--bad); }
+    .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+    .kv div { background: #f7f9fd; border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+    .kv span { display: block; font-size: 12px; color: var(--muted); }
+    .kv strong { font-size: 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eef2f8; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .point { border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    .point h3 { margin: 0 0 8px; font-size: 14.5px; }
+    .point ul { margin: 8px 0 0; padding-left: 18px; }
+    .point li { font-size: 13px; line-height: 1.7; color: #2d3a54; }
+    pre.out { background: #0f1830; color: #d7e3ff; border-radius: 12px; padding: 14px;
+              overflow: auto; font-size: 12px; line-height: 1.6; max-height: 460px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .err { color: var(--bad); font-size: 13px; margin-top: 10px; white-space: pre-wrap; }
+    .ok { color: var(--ok); font-size: 13px; margin-top: 10px; }
   </style>
 </head>
 <body>
-<main>
-  <section class="card">
-    <span class="tag">A · 原创骨架，模型路径待实现</span>
-    <h1>用药互查</h1>
-    <p>规则库驱动，不做诊断只做核查。</p>
-    <div class="grid">
-      <div class="item"><strong>核心模型任务</strong><p>结合用药清单判读已命中相互作用的需复核点并组织药师核查事项</p></div>
-      <div class="item"><strong>正式产物</strong><p>用药互查复核单</p></div>
-      <div class="item"><strong>当前接口</strong>
-        <p><code>POST /intake</code> 输入案例 JSON，返回 <code>model_pending</code> 草稿；
-        CLI 使用 <code>python -m drug_interaction intake</code>。</p></div>
+<header>
+  <div class="wrap bar">
+    <div>
+      <h1>用药互查 · 复核工作台</h1>
+      <div class="sub" id="stageLine">{{ stage }}</div>
+    </div>
+    <nav id="nav">
+      <button data-go="intake" aria-current="true">1 录入与硬事实</button>
+      <button data-go="review">2 模型判读</button>
+      <button data-go="confirm">3 确认与导出</button>
+      <button data-go="about">说明</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="panel" data-panel="intake" data-active="true">
+    <div class="grid2">
+      <div class="card">
+        <h2>输入用例 JSON（合成去标识）</h2>
+        <textarea id="caseInput" spellcheck="false"></textarea>
+        <div class="row">
+          <button class="act ghost" id="btnSample">载入合成样例</button>
+          <button class="act" id="btnIntake">校验并算硬事实</button>
+        </div>
+        <div class="err" id="intakeErr"></div>
+      </div>
+      <div class="card">
+        <h2>程序算出的硬事实</h2>
+        <div id="factSummary" class="muted">尚未计算。</div>
+        <div class="kv" id="factKv" style="margin-top:12px"></div>
+        <div style="margin-top:14px" id="candidateTable"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="review">
+    <div class="grid2">
+      <div class="card">
+        <h2>运行时模型</h2>
+        <div id="modelStatus" class="muted">读取中…</div>
+        <div class="row">
+          <button class="act" id="btnReview">生成复核草稿</button>
+        </div>
+        <div class="err" id="reviewErr"></div>
+        <div class="ok" id="reviewOk"></div>
+        <p class="muted" style="margin-top:14px">
+          模型只能从程序算出的候选中挑选事项，不能新增候选、改写剂量阈值或降低严重度基线；
+          未配置模型时本步显式失败，不会伪造成功。
+        </p>
+      </div>
+      <div class="card">
+        <h2>复核草稿</h2>
+        <div id="bundleSummary" class="muted">尚未生成。</div>
+        <div id="points"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="confirm">
+    <div class="grid2">
+      <div class="card">
+        <h2>确认写入正式复核单</h2>
+        <div id="shaInfo" class="muted">尚未生成草稿。</div>
+        <div class="row">
+          <button class="act" id="btnConfirm">校验三段 SHA 并确认</button>
+          <button class="act ghost" id="btnDownloadJson" disabled>导出 JSON</button>
+          <button class="act ghost" id="btnDownloadMd" disabled>导出 Markdown</button>
+        </div>
+        <div class="err" id="confirmErr"></div>
+        <div class="ok" id="confirmOk"></div>
+      </div>
+      <div class="card">
+        <h2>正式记录</h2>
+        <div id="recordSummary" class="muted">尚无正式记录。</div>
+        <pre class="out" id="recordOut" style="display:none"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="about">
+    <div class="card">
+      <h2>这个项目做什么</h2>
+      <p class="muted">{{ difference }}</p>
+      <table>
+        <tr><th style="width:150px">核心模型任务</th><td>{{ model_task }}</td></tr>
+        <tr><th>正式产物</th><td>{{ artifact }}</td></tr>
+        <tr><th>规则先算</th><td>相互作用命中、成分重复、每日剂量上限、过敏冲突、肾功能阈值、给药数据缺口</td></tr>
+        <tr><th>模型只做</th><td>从候选里选 4-6 项、判严重度与优先级、引用规则与证据、给药师核查事项</td></tr>
+        <tr><th>边界</th><td>不提供诊断、处方、加减量或停药建议；合成样例不代表真实药物库</td></tr>
+      </table>
+      <p class="muted" style="margin-top:12px">CLI：<code>intake / review / confirm / show / export / doctor</code>；
+        HTTP：<code>/api/sample</code>、<code>/api/model-status</code>、<code>POST /api/intake</code>、
+        <code>POST /api/review</code>、<code>POST /api/confirm</code>、<code>/api/reviews/{id}</code>。</p>
     </div>
   </section>
 </main>
+
+<script>
+const state = { case: null, draft: null, bundle: null, record: null };
+
+const $ = (id) => document.getElementById(id);
+
+document.getElementById('nav').addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-go]');
+  if (!btn) return;
+  document.querySelectorAll('#nav button').forEach((item) => item.setAttribute('aria-current',
+    String(item === btn)));
+  document.querySelectorAll('.panel').forEach((panel) => {
+    panel.dataset.active = String(panel.dataset.panel === btn.dataset.go);
+  });
+});
+
+function esc(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function loadSample() {
+  const res = await fetch('/api/sample');
+  const data = await res.json();
+  $('caseInput').value = JSON.stringify(data, null, 2);
+  state.case = data;
+}
+
+async function loadModelStatus() {
+  try {
+    const res = await fetch('/api/model-status');
+    const data = await res.json();
+    $('modelStatus').innerHTML = data.configured
+      ? `<span class="pill ok">已配置</span> 模型 <strong>${esc(data.model)}</strong>（${esc(data.host || '')}）`
+      : `<span class="pill warn">未配置</span> ${esc(data.reason || '')} — 本步会显式失败`;
+  } catch (err) {
+    $('modelStatus').textContent = '读取模型状态失败：' + err;
+  }
+}
+
+function renderFacts(draft) {
+  const counts = draft.counts || {};
+  $('factSummary').innerHTML =
+    `候选 <strong>${counts.candidate_count}</strong> 项，关键 <strong>${(draft.critical_candidate_ids || []).length}</strong> 项。`;
+  const kv = [
+    ['药品条数', counts.medication_count], ['在用', counts.active_count],
+    ['相互作用命中', counts.interaction_hits], ['成分重复', counts.duplicate_ingredients],
+    ['剂量超限', counts.dose_exceeded], ['过敏冲突', counts.allergy_conflicts],
+    ['肾功能提示', counts.renal_flags], ['数据缺口', counts.missing_fields],
+  ];
+  $('factKv').innerHTML = kv.map(([label, value]) =>
+    `<div><span>${esc(label)}</span><strong>${esc(value ?? '—')}</strong></div>`).join('');
+  const rows = (draft.candidates || []).map((c) => `<tr>
+      <td>${esc(c.candidate_id)}</td><td>${esc(c.kind)}</td>
+      <td>${esc(c.title)}</td><td>${esc(c.severity_base)}</td>
+      <td>${esc((c.allowed_evidence_ids || []).join(', '))}</td></tr>`).join('');
+  $('candidateTable').innerHTML = `<table><thead><tr><th>候选</th><th>类型</th><th>标题</th>
+    <th>基线</th><th>授权证据</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+$('btnSample').addEventListener('click', async () => {
+  await loadSample();
+});
+
+$('btnIntake').addEventListener('click', async () => {
+  $('intakeErr').textContent = '';
+  let payload;
+  try {
+    payload = JSON.parse($('caseInput').value);
+  } catch (err) {
+    $('intakeErr').textContent = 'JSON 语法错误：' + err.message;
+    return;
+  }
+  const res = await fetch('/api/intake', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    $('intakeErr').textContent = '校验失败：' + (data.detail || res.status);
+    return;
+  }
+  state.case = payload;
+  state.draft = data;
+  renderFacts(data);
+});
+
+$('btnReview').addEventListener('click', async () => {
+  $('reviewErr').textContent = '';
+  $('reviewOk').textContent = '';
+  if (!state.case) { $('reviewErr').textContent = '请先在第一步载入并校验用例。'; return; }
+  const res = await fetch('/api/review', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(state.case),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    $('reviewErr').textContent = '未生成正式复核单：' + (data.detail || res.status);
+    return;
+  }
+  state.bundle = data;
+  $('reviewOk').textContent = `已生成复核草稿：入选 ${data.review.review_points.length} 项，模型 ${data.model_run.model}`;
+  $('bundleSummary').innerHTML =
+    `<span class="pill ok">review_ready</span> 立场 <strong>${esc(data.review.stance)}</strong><br>
+     <span class="muted">${esc(data.review.summary)}</span>`;
+  $('points').innerHTML = data.review.review_points.map((p) => {
+    const cand = data.draft.candidates.find((c) => c.candidate_id === p.candidate_id) || {};
+    const checks = p.pharmacist_checks.map((c) =>
+      `<li>[${esc(c.owner)} / ${esc(c.due)}] ${esc(c.action)}</li>`).join('');
+    return `<div class="point"><h3>P${esc(p.priority)} · ${esc(cand.title || p.candidate_id)}
+      <span class="pill">严重度 ${esc(p.severity)}</span></h3>
+      <div class="muted">${esc(p.finding)}</div>
+      <ul><li><strong>需人工核实：</strong>${esc(p.why_manual)}</li>
+      <li><strong>证据：</strong>${esc(p.evidence_ids.join('、'))}</li>${checks}</ul></div>`;
+  }).join('');
+  $('shaInfo').innerHTML =
+    `input <code>${esc((data.input_sha256 || '').slice(0, 16))}…</code><br>
+     facts <code>${esc((data.hard_facts_sha256 || '').slice(0, 16))}…</code><br>
+     model <code>${esc((data.model_output_sha256 || '').slice(0, 16))}…</code>`;
+});
+
+$('btnConfirm').addEventListener('click', async () => {
+  $('confirmErr').textContent = '';
+  $('confirmOk').textContent = '';
+  if (!state.bundle) { $('confirmErr').textContent = '请先生成复核草稿。'; return; }
+  const res = await fetch('/api/confirm', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(state.bundle),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    $('confirmErr').textContent = '确认失败：' + (data.detail || res.status);
+    return;
+  }
+  state.record = data;
+  $('confirmOk').textContent = `已写入正式复核单 ${data.review_id}`;
+  $('recordSummary').innerHTML =
+    `<span class="pill ok">confirmed</span> ${esc(data.title)}｜${esc(data.case_id)}<br>
+     <span class="muted">入选 ${data.selected_candidate_ids.length} 项，未入选 ${data.unselected_candidate_ids.length} 项</span>`;
+  $('recordOut').style.display = 'block';
+  $('recordOut').textContent = JSON.stringify(data, null, 2);
+  $('btnDownloadJson').disabled = false;
+  $('btnDownloadMd').disabled = false;
+});
+
+$('btnDownloadJson').addEventListener('click', () => {
+  if (!state.record) return;
+  const blob = new Blob([JSON.stringify(state.record, null, 2)], {type: 'application/json'});
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `${state.record.review_id}.json`;
+  link.click();
+});
+
+$('btnDownloadMd').addEventListener('click', async () => {
+  if (!state.record) return;
+  const res = await fetch(`/api/reviews/${state.record.review_id}/export.md`);
+  const text = await res.text();
+  const blob = new Blob([text], {type: 'text/markdown'});
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `${state.record.review_id}.md`;
+  link.click();
+});
+
+loadSample();
+loadModelStatus();
+</script>
 </body>
 </html>
