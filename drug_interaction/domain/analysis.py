@@ -16,6 +16,7 @@ from typing import Any
 ARTIFACT_KIND = "用药互查复核单"
 MODEL_TASK = "结合用药清单判读已命中相互作用的需复核点并组织药师核查事项"
 SCHEMA_VERSION = "drug_interaction.hard_facts.v1"
+SAMPLE_FILENAME = "drug-interaction-case.json"
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ID_LIKE_PATTERN = re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)")
 
@@ -78,6 +79,16 @@ def load_case(path: Path) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise CaseValidationError("case root must be a JSON object")
     return data
+
+
+def sample_case_path() -> Path:
+    """Wheel installs ship `examples/`; source checkouts can also use the cwd."""
+    package_root = Path(__file__).resolve().parents[2]
+    for base in (package_root / "examples", Path.cwd() / "examples"):
+        candidate = base / SAMPLE_FILENAME
+        if candidate.exists():
+            return candidate
+    return package_root / "examples" / SAMPLE_FILENAME
 
 
 def _text(value: Any, field: str, *, max_len: int = 2000) -> str:

@@ -12,6 +12,7 @@ from fastapi.templating import Jinja2Templates
 
 from drug_interaction import __version__
 from drug_interaction.domain.analysis import build_draft as build_facts_draft
+from drug_interaction.domain.analysis import sample_case_path
 from drug_interaction.domain.engine import (
     CaseValidationError,
     ConfirmError,
@@ -27,7 +28,7 @@ from drug_interaction.domain.model import model_status, run_model
 from drug_interaction.domain.store import ReviewStore
 
 ROOT = Path(__file__).resolve().parents[1]
-SAMPLE = ROOT.parent / "examples" / "drug-interaction-case.json"
+SAMPLE = sample_case_path()
 
 app = FastAPI(title="用药互查", version=__version__)
 templates = Jinja2Templates(directory=str(ROOT / "templates"))

@@ -9,6 +9,7 @@ import typer
 from rich.console import Console
 
 from drug_interaction import __version__
+from drug_interaction.domain.analysis import sample_case_path
 from drug_interaction.domain.engine import (
     CaseValidationError,
     ConfirmError,
@@ -138,7 +139,7 @@ def export(
 @app.command()
 def doctor() -> None:
     """报告包、样例与运行时模型配置状态。"""
-    sample = Path(__file__).resolve().parents[2] / "examples" / "drug-interaction-case.json"
+    sample = sample_case_path()
     status = model_status()
     console.print(f"package=drug_interaction version={__version__}")
     console.print(f"sample={'ok' if sample.exists() else 'missing'} path={sample}")
