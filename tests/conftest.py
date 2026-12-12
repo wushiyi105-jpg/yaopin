@@ -77,12 +77,14 @@ def build_review(draft: dict[str, Any], picks: list[str] | None = None) -> dict[
 
 class _ModelHandler(BaseHTTPRequestHandler):
     payload: dict[str, Any] = {}
+    queue: list[dict[str, Any]] = []
 
     def do_POST(self) -> None:  # noqa: N802
         length = int(self.headers.get("Content-Length", "0"))
         self.rfile.read(length)
+        output = _ModelHandler.queue.pop(0) if _ModelHandler.queue else self.payload
         body = json.dumps(
-            {"choices": [{"message": {"content": json.dumps(self.payload, ensure_ascii=False)}}]},
+            {"choices": [{"message": {"content": json.dumps(output, ensure_ascii=False)}}]},
             ensure_ascii=False,
         ).encode("utf-8")
         self.send_response(200)
@@ -105,6 +107,14 @@ class SyntheticModel:
         host, port = self.server.server_address[:2]
         return f"http://{host}:{port}/v1"
 
+    @property
+    def queue(self) -> list[dict[str, Any]]:
+        return _ModelHandler.queue
+
+    @queue.setter
+    def queue(self, values: list[dict[str, Any]]) -> None:
+        _ModelHandler.queue = values
+
     def __enter__(self) -> SyntheticModel:
         self.thread.start()
         return self
@@ -117,6 +127,7 @@ class SyntheticModel:
 @pytest.fixture()
 def synthetic_model(monkeypatch: pytest.MonkeyPatch, draft: dict[str, Any]):
     server = SyntheticModel()
+    _ModelHandler.queue = []
     _ModelHandler.payload = build_review(draft)
     monkeypatch.setenv("LLM_BASE_URL", server.base_url)
     monkeypatch.setenv("LLM_MODEL", "synthetic-drug-model")

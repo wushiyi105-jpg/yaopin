@@ -250,6 +250,143 @@ def model_status() -> dict[str, Any]:
             "host": urlparse(config["base_url"]).netloc}
 
 
+def _endpoint(config: dict[str, str]) -> str:
+    base = config["base_url"].rstrip("/")
+    return base if base.endswith("/chat/completions") else f"{base}/chat/completions"
+
+
+def chat_json(
+    messages: list[dict[str, str]],
+    *,
+    retries: int = 1,
+    config: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """One OpenAI-compatible JSON completion; only transport failures retry."""
+    cfg = config or model_config()
+    endpoint = _endpoint(cfg)
+    payload = {
+        "model": cfg["model"],
+        "messages": messages,
+        "temperature": 0,
+        "response_format": {"type": "json_object"},
+    }
+    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if cfg["api_key"]:
+        headers["Authorization"] = f"Bearer {cfg['api_key']}"
+    attempt = 0
+    while True:
+        attempt += 1
+        request = urllib.request.Request(endpoint, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=float(cfg["timeout"])) as response:
+                raw = response.read()
+            break
+        except urllib.error.HTTPError as exc:
+            raise ModelCallError(f"模型接口返回 HTTP 错误：{exc.code}") from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            if attempt > retries:
+                raise ModelCallError(f"模型接口网络错误：{exc}") from exc
+            time.sleep(0.4)
+    try:
+        envelope = json.loads(raw.decode("utf-8"))
+        content = envelope["choices"][0]["message"]["content"]
+    except (json.JSONDecodeError, KeyError, IndexError, TypeError) as exc:
+        raise ModelCallError("模型响应外壳不合法") from exc
+    if not isinstance(content, str):
+        raise ModelCallError("模型消息体必须是 JSON 字符串")
+    try:
+        parsed = json.loads(content)
+    except json.JSONDecodeError as exc:
+        raise ModelCallError(f"模型输出不是合法 JSON：{exc}") from exc
+    if not isinstance(parsed, dict):
+        raise ModelOutputError("模型输出必须是 JSON 对象")
+    return parsed
+
+
+def probe_model() -> dict[str, Any]:
+    try:
+        cfg = model_config()
+    except ModelConfigError as exc:
+        return {"status": "absent", "detail": str(exc)}
+    try:
+        result = chat_json(
+            [
+                {"role": "system", "content": "只输出 JSON 对象。"},
+                {"role": "user", "content": '返回 {"ok": true}'},
+            ],
+            config=cfg,
+        )
+    except (ModelCallError, ModelOutputError) as exc:
+        return {
+            "status": "failed",
+            "detail": f"{type(exc).__name__}: {exc}",
+            "host": urlparse(_endpoint(cfg)).netloc,
+            "model": cfg["model"],
+        }
+    return {
+        "status": "ok",
+        "host": urlparse(_endpoint(cfg)).netloc,
+        "model": cfg["model"],
+        "sample": sorted(result)[:4],
+    }
+
+
+PLANNER_SYSTEM = (
+    "你是用药互查的规划器，只做已命中项的复核组织与药师核查清单，不提供诊断、处方、加减量、"
+    "停药或换药建议。每轮只输出一个 JSON 对象，且只有两种动作："
+    '{"action":"tool","tool":"工具名","args":{...},"reason":"为何查它"} 或 '
+    '{"action":"final","output":{summary,stance,review_points},"reason":"结论依据"}。'
+    "必须先查证据再下结论：final 前至少成功调用一次工具；最多 5 步。"
+    "final 的 output 必须严格符合：summary≤500字；stance ∈ action_required/monitor/"
+    "insufficient_data；review_points 4-6 项，按 priority 升序且不得重复；"
+    "每项含 candidate_id（只能来自候选）、severity（1-5 整数且不低于候选 severity_base）、"
+    "finding≤400字、why_manual≤300字、evidence_ids（候选 allowed_evidence_ids 非空子集）、"
+    "rule_ids（候选 rule_ids 子集，可空）、pharmacist_checks（1-4 项，每项 action/owner/due，"
+    "owner ∈ 药师/医师/护士/患者）；必须覆盖 critical_candidate_ids。"
+    "所有文本数字必须逐字来自硬事实、候选 facts 或证据原文；不得出现停药、停用、减量、"
+    "加量、换药、改用、开具、处方、医嘱等处置用语。不要输出 Markdown 或额外键。"
+)
+
+
+def _trace_view(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    view: list[dict[str, Any]] = []
+    for item in trace[-4:]:
+        observation = item.get("observation")
+        text = json.dumps(observation, ensure_ascii=False, sort_keys=True) if observation else ""
+        view.append(
+            {
+                "step": item.get("step"),
+                "action": item.get("action"),
+                "tool": item.get("tool"),
+                "args": item.get("args"),
+                "ok": item.get("ok"),
+                "observation_sha256": item.get("observation_sha256"),
+                "observation": text[:1600],
+                "error": item.get("error", ""),
+            }
+        )
+    return view
+
+
+def planner_messages(draft: dict[str, Any], state: dict[str, Any]) -> list[dict[str, str]]:
+    payload = {
+        "step": state.get("step"),
+        "tools": state.get("tools"),
+        "previous": _trace_view(state.get("trace") or []),
+        "task": draft["model_task"],
+        "artifact_kind": draft["artifact_kind"],
+        "hard_facts": draft["hard_facts"],
+        "candidates": draft["candidates"],
+        "evidence": draft["evidence"],
+        "critical_candidate_ids": draft["critical_candidate_ids"],
+    }
+    return [
+        {"role": "system", "content": PLANNER_SYSTEM},
+        {"role": "user", "content": json.dumps(payload, ensure_ascii=False, separators=(",", ":"))},
+    ]
+
+
 def _messages(draft: dict[str, Any]) -> list[dict[str, str]]:
     system = (
         "你是用药互查复核助手，只做已命中相互作用的复核事项组织与药师核查清单，"

@@ -23,8 +23,10 @@ from drug_interaction.domain.engine import (
     load_case,
     load_review_bundle,
     make_review_bundle,
+    run_agent_review,
 )
 from drug_interaction.domain.model import model_status, run_model
+from drug_interaction.domain.plan import PlanError, PlanStepLimitError
 from drug_interaction.domain.store import ReviewStore
 
 app = typer.Typer(help="用药互查：规则库驱动，不做诊断只做核查")
@@ -80,6 +82,35 @@ def review(
     console.print(
         f"入选 {len(bundle['review']['review_points'])} 项，"
         f"模型 {bundle['model_run']['model']}，状态 {bundle['status']}"
+    )
+
+
+@app.command()
+def agent(
+    input_path: Annotated[Path, typer.Option("--input", "-i", exists=True, dir_okay=False)],
+    out: Annotated[Path, typer.Option("--out", "-o", dir_okay=False)],
+) -> None:
+    """运行时模型先查只读工具，再写出复核草稿（review_ready）。"""
+    try:
+        case = load_case(input_path)
+    except (CaseValidationError, json.JSONDecodeError, OSError) as exc:
+        _fail(f"输入无效：{exc}")
+    try:
+        bundle = run_agent_review(case)
+    except ModelConfigError as exc:
+        _fail(f"模型未配置，无法生成正式复核单：{exc}", 3)
+    except ModelCallError as exc:
+        _fail(f"模型调用失败，未生成正式复核单：{exc}", 5)
+    except PlanStepLimitError as exc:
+        _fail(f"规划超过步数上限：{exc}", 5)
+    except (PlanError, ModelOutputError) as exc:
+        _fail(f"规划或输出门禁失败：{exc}", 5)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(export_json(bundle), encoding="utf-8")
+    summary = bundle["plan"]["summary"]
+    console.print(
+        f"[green]已写出复核草稿：{out}[/green] 步数 {summary['step_count']}，"
+        f"工具调用 {summary['tool_calls']}，状态 {bundle['status']}"
     )
 
 

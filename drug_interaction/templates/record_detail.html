@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="head">
+  <div>
+    <p class="eyebrow">复核单详情</p>
+    <h1>{{ record.title }}</h1>
+    <p class="muted">案号 {{ record.case_id }} · 基准日 {{ record.as_of }} · 合成数据 {{ '是' if record.synthetic else '否' }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/api/reviews/{{ record.review_id }}/export.json">JSON</a>
+    <a class="btn" href="/api/reviews/{{ record.review_id }}/export.md">Markdown</a>
+  </div>
+</section>
+
+<section class="grid kpi">
+  <article class="card"><p class="k">模型立场</p><p class="v">{{ stance }}</p></article>
+  <article class="card"><p class="k">复核点</p><p class="v">{{ record.review["review_points"]|length }}</p></article>
+  <article class="card"><p class="k">规划步数</p><p class="v">{{ record.plan.summary.step_count if record.plan else '—' }}</p></article>
+  <article class="card"><p class="k">模型</p><p class="v small">{{ record.model_run.model }}</p></article>
+</section>
+
+<section class="panel">
+  <h2>患者概况</h2>
+  <p class="lead">{{ patient.age }} 岁 · {{ patient.sex }} · {{ patient.weight_kg }}kg · eGFR {{ patient.egfr }} · ALT {{ patient.alt_u_l }}
+  · 妊娠 {{ '是' if patient.pregnant else '否' }} · 哺乳 {{ '是' if patient.lactating else '否' }}
+  · 过敏史 {{ patient.allergies|join('、') if patient.allergies else '未填' }}</p>
+</section>
+
+<section class="panel">
+  <h2>摘要</h2>
+  <p class="lead">{{ record.review.summary }}</p>
+</section>
+
+<section class="panel">
+  <h2>规则命中</h2>
+  <table class="stack">
+    <thead><tr><th>指标</th><th>数值</th></tr></thead>
+    <tbody>
+    {% for label, value in metrics %}
+      <tr><td data-label="指标">{{ label }}</td><td data-label="数值">{{ value }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="panel">
+  <h2>需复核点与药师核查事项</h2>
+  <div class="risk-list">
+  {% for point in record.review["review_points"] %}
+    <article class="risk">
+      <p class="tag">P{{ point.priority }} · {{ point.candidate_id }} · 严重度 {{ point.severity }}/5</p>
+      <h3>{{ candidate_titles[point.candidate_id] }}</h3>
+      <p>{{ point.finding }}</p>
+      <p class="muted">为何必须人工核实：{{ point.why_manual }}</p>
+      <ul>
+      {% for check in point.pharmacist_checks %}
+        <li>{{ check.action }} · 责任 {{ check.owner }} · 时限 {{ check.due }}</li>
+      {% endfor %}
+      </ul>
+      <p class="refs">证据 {{ point.evidence_ids|join('、') }} · 规则 {{ point.rule_ids|join('、') or '不涉及规则编号' }}</p>
+    </article>
+  {% endfor %}
+  </div>
+</section>
+
+<section class="panel">
+  <h2>来源登记</h2>
+  <table class="stack">
+    <thead><tr><th>编号</th><th>名称</th><th>版本</th><th>生效日</th></tr></thead>
+    <tbody>
+    {% for source in record.sources %}
+      <tr><td data-label="编号">{{ source.id }}</td><td data-label="名称">{{ source.name }}</td>
+      <td data-label="版本">{{ source.version }}</td><td data-label="生效日">{{ source.effective_date }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% if record.plan %}
+<section class="panel">
+  <h2>规划轨迹与解释</h2>
+  <p class="muted">工具 v{{ record.plan.summary.tool_version }} · {{ record.plan.summary.step_count }} 步 ·
+  成功调用 {{ record.plan.summary.tool_calls }} 次</p>
+  <ol class="trace">
+  {% for step in record.plan.trace %}
+    <li>
+      <p><strong>{{ step.action }}</strong>{% if step.tool %} · <code>{{ step.tool }}</code>{% endif %}
+      · {{ '成功' if step.ok else '失败' }}</p>
+      <p class="muted">{{ step.reason }}</p>
+      {% if step.observation_sha256 %}<p class="refs">观测 SHA：{{ step.observation_sha256 }}</p>{% endif %}
+    </li>
+  {% endfor %}
+  </ol>
+  <pre class="code">{{ record.explanation }}</pre>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>门禁与边界</h2>
+  <p class="muted">输入 SHA：<code class="wrap">{{ record.input_sha256 }}</code></p>
+  <p class="muted">硬事实 SHA：<code class="wrap">{{ record.hard_facts_sha256 }}</code></p>
+  <p class="muted">模型输出 SHA：<code class="wrap">{{ record.model_output_sha256 }}</code></p>
+  <p>{{ record.boundary }}</p>
+</section>
+{% endblock %}

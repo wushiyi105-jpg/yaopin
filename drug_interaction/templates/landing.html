@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="hero">
+  <p class="eyebrow">用药互查复核单</p>
+  <h1>先查已命中相互作用，再组织药师核查</h1>
+  <p class="lead">规则层先算相互作用命中、成分重复、每日剂量上限、过敏冲突、肾功能阈值与给药数据缺口，
+  形成不可被模型改写的硬事实与候选；运行时模型必须先用只读工具查药品、证据、规则与剂量，
+  再从候选中选 4–6 个需复核点、判断严重度与优先级、写出药师核查事项，经来源、证据、严重度与
+  数字门禁后由药师确认保存。
+  新入口是 <code>/api/agent</code>；旧的一步式接口 <code>/api/review</code> 仍保留，用于前后对照。</p>
+  <div class="actions">
+    <a class="btn primary" href="/app">打开工作台</a>
+    <a class="btn" href="/assistant">看模型对照</a>
+  </div>
+</section>
+
+<section class="grid four">
+  <article class="card"><h2>判断</h2><p>只在已命中候选里选 4–6 项，覆盖关键候选；严重度不得低于规则基线。</p></article>
+  <article class="card"><h2>解释</h2><p>轨迹逐步记录查了哪个工具、看到什么、为什么必须人工核实。</p></article>
+  <article class="card"><h2>生成</h2><p>摘要、复核点与药师核查事项中文成文；不得出现停药、减量、换药等处置用语。</p></article>
+  <article class="card"><h2>规划</h2><p>tool-or-final 协议，最多 5 步；final 前必须至少成功查一次工具。</p></article>
+</section>
+
+<section class="panel">
+  <h2>落位表</h2>
+  <table class="stack">
+    <thead><tr><th>环节</th><th>谁做</th><th>产物</th></tr></thead>
+    <tbody>
+      <tr><td data-label="环节">硬事实</td><td data-label="谁做">规则层</td><td data-label="产物">命中、剂量、阈值、过敏与缺口</td></tr>
+      <tr><td data-label="环节">查证据</td><td data-label="谁做">运行时模型调只读工具</td><td data-label="产物">有 SHA 的观测记录</td></tr>
+      <tr><td data-label="环节">写复核点</td><td data-label="谁做">运行时模型</td><td data-label="产物">需复核点 + 药师核查事项</td></tr>
+      <tr><td data-label="环节">确认保存</td><td data-label="谁做">药师</td><td data-label="产物">正式复核单 + JSON/Markdown</td></tr>
+    </tbody>
+  </table>
+</section>
+{% endblock %}

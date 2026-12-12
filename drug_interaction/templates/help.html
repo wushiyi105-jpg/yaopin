@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="head">
+  <div>
+    <p class="eyebrow">帮助</p>
+    <h1>怎么用这份复核单</h1>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>四步</h2>
+  <ol class="steps">
+    <li><strong>载入清单</strong>：用样例或粘贴已去标识、已授权的用药清单 JSON。</li>
+    <li><strong>看规则命中</strong>：相互作用、成分重复、剂量上限、过敏和肾功能阈值由规则层计算。</li>
+    <li><strong>运行模型</strong>：模型逐轮只做两件事——查一个只读工具，或给出最终复核单；最多 5 步，final 前必须查过。</li>
+    <li><strong>药师确认</strong>：核对药品、剂量、规则版本与证据后确认，生成正式复核单并导出 JSON / Markdown。</li>
+  </ol>
+</section>
+
+<section class="panel">
+  <h2>门禁</h2>
+  <ul>
+    <li>只能从已命中候选中选 4–6 项，关键候选不可漏，严重度不得低于规则基线。</li>
+    <li>证据与规则编号必须是该候选授权范围的子集。</li>
+    <li>文本中的数字必须逐字出现在硬事实、候选 facts 或证据原文里。</li>
+    <li>不得出现停药、停用、减量、加量、换药、改用、开具、处方、医嘱等处置用语。</li>
+    <li>确认时重算硬事实、模型输出与规划轨迹 SHA；任何改动都会拒绝保存。</li>
+  </ul>
+</section>
+
+<section class="panel">
+  <h2>边界</h2>
+  <p>本工具只做用药核查与复核事项组织，不提供诊断、处方、加减量、停药或换药建议；合成样例不代表真实药物数据库，正式使用须核对地区、生效日期与版本。</p>
+</section>
+{% endblock %}

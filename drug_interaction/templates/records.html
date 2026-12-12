@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="head">
+  <div>
+    <p class="eyebrow">复核单库</p>
+    <h1>已确认的用药互查复核单</h1>
+    <p class="muted">共 {{ records|length }} 份。点击查看命中、复核点、药师核查事项与规划轨迹。</p>
+  </div>
+  <a class="btn primary" href="/app">新建</a>
+</section>
+
+{% if records %}
+<section class="panel">
+  <table class="stack">
+    <thead><tr><th>复核单</th><th>案号</th><th>立场</th><th>复核点</th><th>基准日</th><th></th></tr></thead>
+    <tbody>
+    {% for row in records %}
+      <tr>
+        <td data-label="复核单">{{ row.title }}</td>
+        <td data-label="案号">{{ row.case_id }}</td>
+        <td data-label="立场">{{ row.stance }}</td>
+        <td data-label="复核点">{{ row.points }}</td>
+        <td data-label="基准日">{{ row.as_of }}</td>
+        <td data-label="操作"><a class="btn small" href="/records/{{ row.review_id }}">查看</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
+<section class="panel empty">
+  <h2>还没有正式复核单</h2>
+  <p>先在<a href="/app">工作台</a>运行一次模型，再由药师确认保存。候选不会自动入库。</p>
+</section>
+{% endif %}
+{% endblock %}

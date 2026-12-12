@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 - 2026-12-12
+
+- 阶段 C：8 个只读工具（观测带 SHA）与 tool-or-final 规划，最多 5 步、final 前必须成功查过。
+- agent 路径 `run_agent_review` / `POST /api/agent` / CLI `agent`；确认时重跑 `validate_plan` 并核对轨迹。
+- 多页 UI：`/`、`/app`、`/records`、`/records/{id}`、`/assistant`、`/settings/ai`、`/help`，静态 CSS/JS 独立。
+- BYOK：`/settings/ai` 加密保存、掩码显示、探测与清除；配置优先级高于环境变量。
+- 可靠性：未知工具/坏参数记失败步可续跑、步数超限、final 前置、输出违规、篡改与坏端点均显式失败。
+- 测试新增规划协议与 agent 端到端；合成端点支持多轮队列。
+
 ## 0.2.0 - 2026-12-10
 
 - 阶段 B：规则层硬事实与 9 类候选（相互作用、成分重复、剂量上限、过敏、肾功能、数据缺口）。

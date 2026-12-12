@@ -26,13 +26,24 @@ from drug_interaction.domain.model import (
     ModelCallError,
     ModelConfigError,
     ModelOutputError,
+    chat_json,
+    model_config,
+    planner_messages,
     validate_model_output,
 )
 from drug_interaction.domain.model import (
     run_model as run_runtime_model,
 )
+from drug_interaction.domain.plan import (
+    PlanError,
+    explain_trace,
+    plan_summary,
+    run_plan,
+    validate_plan,
+)
 from drug_interaction.domain.render import render_markdown
 from drug_interaction.domain.store import ReviewStore
+from drug_interaction.domain.tools import TOOL_STEP_LIMIT, TOOL_VERSION, ToolRegistry
 
 __all__ = [
     "ARTIFACT_KIND",
@@ -100,6 +111,90 @@ def review_case(
     return make_review_bundle(case, review, model_run)
 
 
+def run_agent_review(case: dict[str, Any], decide: Any = None) -> dict[str, Any]:
+    """Runtime model must query read-only tools before writing the pharmacist check list."""
+    draft = build_facts_draft(case)
+    config = model_config()
+    if decide is None:
+
+        def decide(state: dict[str, Any], trace: list[dict[str, Any]]) -> dict[str, Any]:
+            return chat_json(planner_messages(draft, state), config=config)
+
+    review, trace = run_plan(draft, case, decide)
+    summary = plan_summary(trace)
+    summary["output_sha256"] = sha256_value(review)
+    capabilities = {
+        "judgement": {
+            "where": "review_points 只在已命中候选中选择，覆盖关键候选，stance 三选一",
+            "evidence": "critical_candidate_ids + allowed_evidence_ids",
+        },
+        "explanation": {
+            "where": "explanation 逐步说明查了哪个工具、看到什么、最终依据",
+            "step_count": len(trace),
+        },
+        "generation": {
+            "where": "summary + review_points + 药师核查事项中文成文，严重度不得低于规则基线",
+            "points": len(review["review_points"]),
+            "owners": sorted(
+                {
+                    check["owner"]
+                    for point in review["review_points"]
+                    for check in point["pharmacist_checks"]
+                }
+            ),
+        },
+        "planning": {
+            "where": "run_plan 的 tool-or-final 协议",
+            "tool_version": TOOL_VERSION,
+            "step_limit": TOOL_STEP_LIMIT,
+            "tool_calls": summary["tool_calls"],
+        },
+    }
+    probe_state = {"step": 1, "tools": ToolRegistry(draft, case).describe(), "trace": []}
+    run_id = str(uuid.uuid4())
+    output_sha = summary["output_sha256"]
+    model_run = {
+        "run_id": run_id,
+        "provider": "openai-compatible",
+        "model": config["model"],
+        "host": request_host(config),
+        "temperature": 0,
+        "response_format": "json_object",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "request_sha256": sha256_value(planner_messages(draft, probe_state)),
+        "output_sha256": output_sha,
+        "status": "validated",
+        "decisions": len(trace),
+    }
+    return {
+        "bundle_version": "0.3",
+        "stage": "agent",
+        "status": "review_ready",
+        "case": copy.deepcopy(case),
+        "draft": draft,
+        "review": review,
+        "explanation": explain_trace(trace),
+        "plan": {"trace": trace, "summary": summary},
+        "capabilities": capabilities,
+        "model_run": model_run,
+        "input_sha256": draft["input_sha256"],
+        "hard_facts_sha256": draft["hard_facts_sha256"],
+        "model_output_sha256": output_sha,
+        "notice": (
+            "这是待人工确认的用药互查复核单草稿，尚未写入正式记录；"
+            "确认前请由药师在授权数据范围内复核药品、剂量、规则版本与证据。"
+        ),
+    }
+
+
+def request_host(config: dict[str, str]) -> str:
+    from urllib.parse import urlparse
+
+    base = config["base_url"].rstrip("/")
+    endpoint = base if base.endswith("/chat/completions") else f"{base}/chat/completions"
+    return urlparse(endpoint).netloc
+
+
 def load_review_bundle(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -153,6 +248,20 @@ def confirm_bundle(bundle: dict[str, Any], store: ReviewStore | None = None) -> 
 
     review = validate_model_output(bundle["review"], rebuilt)
     review_sha = sha256_value(review)
+    plan_doc = None
+    if bundle.get("stage") == "agent" or "plan" in bundle:
+        plan_doc = bundle.get("plan")
+        if not isinstance(plan_doc, dict) or not isinstance(plan_doc.get("trace"), list):
+            raise ConfirmError("agent bundle must carry plan.trace")
+        try:
+            validate_plan(plan_doc["trace"], bundle["review"], rebuilt)
+        except (PlanError, ModelOutputError) as exc:
+            raise ConfirmError(f"plan validation failed: {exc}") from exc
+        summary = plan_doc.get("summary")
+        if not isinstance(summary, dict) or summary.get("output_sha256") != review_sha:
+            raise ConfirmError("plan summary output_sha256 does not match review")
+        if not isinstance(bundle.get("capabilities"), dict) or not bundle["capabilities"]:
+            raise ConfirmError("agent bundle must carry capabilities")
     if bundle["model_output_sha256"] != review_sha:
         raise ConfirmError("模型输出哈希不一致：确认前复核内容已变化")
     run = _validate_model_run(bundle["model_run"])
@@ -190,6 +299,11 @@ def confirm_bundle(bundle: dict[str, Any], store: ReviewStore | None = None) -> 
             "不提供诊断、处方、加减量或停药建议；所有用药调整须由药师与医师复核。"
         ),
     }
+    if plan_doc is not None:
+        record["stage"] = "agent"
+        record["plan"] = plan_doc
+        record["capabilities"] = bundle["capabilities"]
+        record["explanation"] = str(bundle.get("explanation", ""))
     return (store or ReviewStore()).save(record)
 
 

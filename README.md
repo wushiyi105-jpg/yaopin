@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-阶段 B：核心模型路径已实现。规则层算出相互作用命中、成分重复、每日剂量上限、过敏冲突、肾功能阈值与给药数据缺口；模型只能在程序给出的候选里选择 4-6 项，判断严重度与优先级、引用规则与证据、组织药师核查事项。无模型、超时或非法输出时显式失败，不落正式复核单。
+阶段 C：运行时模型真实参与核心任务，先查只读证据再判断、解释、生成与规划。规则层算出相互作用命中、成分重复、每日剂量上限、过敏冲突、肾功能阈值与给药数据缺口；模型按 tool-or-final 协议逐轮查药品、命中、剂量、候选、证据与规则原文（最多 5 步，final 前必须成功查过一次），再在候选里选 4-6 项、判断严重度与优先级、组织药师核查事项。无模型、超时、超步数或非法输出时显式失败，不落正式复核单。
 
 ## 核心模型任务
 
@@ -30,8 +30,11 @@ pip install -e ".[dev]"
 # 1) 校验输入并算硬事实
 python -m drug_interaction intake --input examples/drug-interaction-case.json --out facts.json
 
-# 2) 配置 OpenAI 兼容端点后生成复核草稿
+# 2a) 运行时模型先查只读工具，再写复核草稿（推荐）
 export LLM_BASE_URL=https://your-endpoint/v1 LLM_MODEL=your-model LLM_API_KEY=...
+python -m drug_interaction agent --input examples/drug-interaction-case.json --out bundle.json
+
+# 2b) 旧的一步式路径（保留对照，不做工具查询）
 python -m drug_interaction review --input examples/drug-interaction-case.json --out bundle.json
 
 # 3) 校验三段 SHA 后写入正式复核单
@@ -49,11 +52,21 @@ Web：
 uvicorn drug_interaction.iface.web:app --reload
 ```
 
-- `GET /`：三页工作台（录入与硬事实 / 模型判读 / 确认与导出）。
-- `GET /api/sample`、`GET /api/model-status`
-- `POST /api/intake`、`POST /api/review`、`POST /api/confirm`
+- `GET /`：落地页（四能力与落位）。
+- `GET /app`：工作台（录入、规则命中、候选、运行模型、确认导出）。
+- `GET /records`：复核单库；`GET /records/{id}`：详情（复核点、核查事项、规划轨迹、三段 SHA）。
+- `GET /assistant`：规则命中与模型判断对照。
+- `GET /settings/ai`：BYOK 设置（Key 加密存本机，页面只显尾四位）。
+- `GET /help`：使用步骤、门禁与边界。
+- `GET /api/sample`、`GET /api/model-status`、`GET /api/stats`
+- `POST /api/intake`、`POST /api/agent`、`POST /api/confirm`；旧的 `POST /api/review` 保留对照
 - `GET /api/reviews/{id}`、`GET /api/reviews/{id}/export.json`、`GET /api/reviews/{id}/export.md`
+- `GET /api/settings`、`POST /api/settings`、`POST /api/settings/probe`、`POST /api/settings/clear`
 - `GET /healthz`
+
+## 运行时模型与 BYOK
+
+模型必须支持 OpenAI 兼容 `chat/completions` 与 JSON 输出。配置优先级：`/settings/ai` 保存的本机设置 > 环境变量 `LLM_BASE_URL/LLM_MODEL/LLM_API_KEY`。Key 用 `v1:nonce:ct` 异或密封存 SQLite，探测连通性只发一次最小请求，失败回 502 且不写正式复核单。
 
 ## 确认门禁
 
@@ -65,12 +78,16 @@ uvicorn drug_interaction.iface.web:app --reload
 drug_interaction/
   domain/
     analysis.py   输入校验、隐私门禁、硬事实与候选
-    model.py      运行时模型调用与输出门禁
+    tools.py      8 个只读工具（观测带 SHA）
+    plan.py       tool-or-final 规划与轨迹复核
+    ai_settings.py BYOK 加密存储与探测
+    model.py      运行时模型调用、规划器提示与输出门禁
     engine.py     编排、确认、导出
     store.py      SQLite 幂等存储
     render.py     Markdown 复核单
   iface/          Typer CLI / FastAPI Web
-  templates/      三页工作台
+  templates/      7 个页面
+  static/         样式与前端脚本
 examples/         合成输入
 docs/             商用标准、AI 能力边界、构建状态
 tests/            契约、模型门禁、端到端流程
