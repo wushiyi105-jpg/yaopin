@@ -78,7 +78,7 @@ def test_agent_survives_tool_error_and_retries(draft, synthetic_model) -> None:
     assert trace[-1]["action"] == "final"
 
 
-def test_agent_rejects_invalid_output_after_tools(draft, synthetic_model, monkeypatch) -> None:
+def test_agent_rejects_invalid_output_after_tools(draft, synthetic_model) -> None:
     bad = build_review(draft)
     bad["review_points"] = bad["review_points"][:2]
     synthetic_model.queue = [
@@ -87,10 +87,10 @@ def test_agent_rejects_invalid_output_after_tools(draft, synthetic_model, monkey
     ]
     response = client.post("/api/agent", json=_sample())
     assert response.status_code == 422
-    assert "复核点" in response.json()["detail"]
+    assert "4-6" in response.json()["detail"]
 
 
-def test_confirm_rejects_tampered_review(draft) -> None:
+def test_confirm_rejects_tampered_review(draft, synthetic_model) -> None:
     from drug_interaction.domain.engine import run_agent_review
 
     case = load_case(sample_case_path())
