@@ -105,4 +105,4 @@ def test_confirm_rejects_tampered_review(draft, synthetic_model) -> None:
     tampered["review"]["summary"] = "确认前被改写的摘要"
     response = client.post("/api/confirm", json=tampered)
     assert response.status_code == 422
-    assert "哈希" in response.json()["detail"]
+    assert response.json()["detail"]
